@@ -4,7 +4,7 @@ from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse, HttpResponse
 from .models import Route, Panorama, HotSpot, ReferenceInfo, Quiz, Question, Choice, \
-    SessionLog  # SessionLog уже импортирован
+    SessionLog, Excursion, ExcursionPoint, ExcursionRoute  # SessionLog уже импортирован
 from academic_structure.models import Department, Direction
 from django.db.models import Prefetch
 from django.views.decorators.csrf import csrf_exempt  # Используется для submit_quiz_answers
@@ -329,3 +329,172 @@ def get_directions_api(request):
 # Ваша заглушка, пока не нужна для логирования сцен
 def update_progress(request):
     return HttpResponse("OK")
+
+# --- Новые представления для системы экскурсий ---
+
+@login_required
+def excursion_list(request, direction_id):
+    """Список экскурсий для выбранного направления"""
+    direction = get_object_or_404(Direction, id=direction_id)
+    excursions = Excursion.objects.filter(direction=direction, is_active=True).prefetch_related(
+        'points__panorama',
+        'routes__start_point__panorama',
+        'routes__end_point__panorama'
+    ).order_by('name')
+    
+    context = {
+        'direction': direction,
+        'excursions': excursions,
+    }
+    return render(request, 'excursions/excursion_list.html', context)
+
+@login_required
+def excursion_detail(request, excursion_id):
+    """Детальная страница экскурсии с переключением между точками и маршрутами"""
+    excursion = get_object_or_404(Excursion.objects.prefetch_related(
+        'points__panorama',
+        'routes__start_point__panorama',
+        'routes__end_point__panorama',
+        'direction__department'
+    ), id=excursion_id, is_active=True)
+    
+    # Получаем все активные точки и маршруты
+    points = excursion.points.filter(is_active=True).order_by('order')
+    routes = excursion.routes.filter(is_active=True).order_by('order')
+    
+    # Получаем справочную информацию по кафедре
+    department_info = None
+    department_reference_infos = []
+    if excursion.direction and excursion.direction.department:
+        department_info = excursion.direction.department
+        department_reference_infos = ReferenceInfo.objects.filter(
+            department=department_info
+        ).order_by('title')
+    
+    context = {
+        'excursion': excursion,
+        'points': points,
+        'routes': routes,
+        'department_info': department_info,
+        'department_reference_infos': department_reference_infos,
+    }
+    return render(request, 'excursions/excursion_detail.html', context)
+
+@login_required
+def excursion_point_view(request, point_id):
+    """Просмотр отдельной точки экскурсии"""
+    point = get_object_or_404(ExcursionPoint.objects.select_related(
+        'excursion__direction__department',
+        'panorama'
+    ), id=point_id, is_active=True)
+    
+    if not point.panorama:
+        return render(request, 'excursions/point_no_panorama.html', {'point': point})
+    
+    # Создаем конфигурацию для Pannellum
+    config = {
+        "default": {
+            "firstScene": point.panorama.scene_id,
+            "autoLoad": True,
+            "sceneFadeDuration": 1000
+        },
+        "scenes": {
+            point.panorama.scene_id: {
+                "title": point.panorama.title,
+                "type": "equirectangular",
+                "panorama": point.panorama.image.url,
+                "hotSpots": []
+            }
+        }
+    }
+    
+    # Добавляем hotspots если есть
+    hotspots = point.panorama.hotspots.all()
+    for hotspot in hotspots:
+        hotspot_data = {
+            "pitch": hotspot.pitch,
+            "yaw": hotspot.yaw,
+            "text": hotspot.text,
+        }
+        if hotspot.target_scene:
+            hotspot_data["type"] = "scene"
+            hotspot_data["sceneId"] = hotspot.target_scene.scene_id
+            if hotspot.target_pitch is not None:
+                hotspot_data["targetPitch"] = hotspot.target_pitch
+            if hotspot.target_yaw is not None:
+                hotspot_data["targetYaw"] = hotspot.target_yaw
+        elif hotspot.type == 'info' and hotspot.tooltip_func_name:
+            hotspot_data["type"] = "info"
+            hotspot_data["clickHandlerFunc"] = hotspot.tooltip_func_name
+            hotspot_data["clickHandlerArgs"] = {"hotspotId": hotspot.id, "text": hotspot.text}
+        
+        config["scenes"][point.panorama.scene_id]["hotSpots"].append(hotspot_data)
+    
+    context = {
+        'point': point,
+        'pannellum_config': config,
+    }
+    return render(request, 'excursions/excursion_point.html', context)
+
+@login_required
+def excursion_route_view(request, route_id):
+    """Просмотр маршрута экскурсии (путь от A до B)"""
+    route = get_object_or_404(ExcursionRoute.objects.select_related(
+        'excursion__direction__department',
+        'start_point__panorama',
+        'end_point__panorama'
+    ), id=route_id, is_active=True)
+    
+    # Создаем конфигурацию для Pannellum с панорамами маршрута
+    scenes_for_pannellum = {}
+    first_scene_id = None
+    
+    # Добавляем панорамы из связанного Route если есть
+    if hasattr(route, 'route') and route.route:
+        panoramas = route.route.panoramas.all().order_by('order')
+        for panorama in panoramas:
+            scene_id = panorama.scene_id
+            if first_scene_id is None:
+                first_scene_id = scene_id
+            
+            hotspots_for_pannellum = []
+            for hotspot_obj in panorama.hotspots.all():
+                hotspot_data = {
+                    "pitch": hotspot_obj.pitch,
+                    "yaw": hotspot_obj.yaw,
+                    "text": hotspot_obj.text,
+                }
+                if hotspot_obj.target_scene:
+                    hotspot_data["type"] = "scene"
+                    hotspot_data["sceneId"] = hotspot_obj.target_scene.scene_id
+                    if hotspot_obj.target_pitch is not None:
+                        hotspot_data["targetPitch"] = hotspot_obj.target_pitch
+                    if hotspot_obj.target_yaw is not None:
+                        hotspot_data["targetYaw"] = hotspot_obj.target_yaw
+                elif hotspot_obj.type == 'info' and hotspot_obj.tooltip_func_name:
+                    hotspot_data["type"] = "info"
+                    hotspot_data["clickHandlerFunc"] = hotspot_obj.tooltip_func_name
+                    hotspot_data["clickHandlerArgs"] = {"hotspotId": hotspot_obj.id, "text": hotspot_obj.text}
+                hotspots_for_pannellum.append(hotspot_data)
+
+            scenes_for_pannellum[scene_id] = {
+                "title": panorama.title,
+                "type": "equirectangular",
+                "panorama": panorama.image.url,
+                "hotSpots": hotspots_for_pannellum
+            }
+    
+    config = {
+        "default": {
+            "firstScene": first_scene_id,
+            "autoLoad": True,
+            "sceneFadeDuration": 1000
+        },
+        "scenes": scenes_for_pannellum
+    }
+    
+    context = {
+        'route': route,
+        'pannellum_config': config,
+    }
+    return render(request, 'excursions/excursion_route.html', context)

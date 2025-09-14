@@ -7,8 +7,16 @@ from . import views
 app_name = 'excursions'
 
 urlpatterns = [
+    # Старые URL-ы для обратной совместимости
     path('excursion/<int:route_id>/', views.excursion_view, name='excursion_view'),
     path('update-progress/', views.update_progress, name='update_progress'),
+    
+    # Новые URL-ы для системы экскурсий
+    path('direction/<int:direction_id>/', views.excursion_list, name='excursion_list'),
+    path('excursion-detail/<int:excursion_id>/', views.excursion_detail, name='excursion_detail'),
+    path('point/<int:point_id>/', views.excursion_point_view, name='excursion_point_view'),
+    path('route/<int:route_id>/', views.excursion_route_view, name='excursion_route_view'),
+    
     # API-эндпоинты для AJAX
     path('api/get_departments/', views.get_departments_api, name='get_departments_api'),
     path('api/get_directions/', views.get_directions_api, name='get_directions_api'),

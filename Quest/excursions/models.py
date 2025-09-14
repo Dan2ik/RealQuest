@@ -2,11 +2,75 @@ from django.db import models
 from academic_structure.models import Institute, Department, Direction
 from django.conf import settings
 
+class Excursion(models.Model):
+    """Основная модель экскурсии, объединяющая все точки и маршруты по направлению"""
+    name = models.CharField(max_length=255, verbose_name="Название экскурсии")
+    direction = models.ForeignKey(Direction, on_delete=models.CASCADE, verbose_name="Направление")
+    description = models.TextField(blank=True, verbose_name="Описание экскурсии")
+    is_active = models.BooleanField(default=True, verbose_name="Активна")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Создана")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Обновлена")
+
+    def __str__(self):
+        return f"{self.name} ({self.direction.name})"
+
+    class Meta:
+        verbose_name = "Экскурсия"
+        verbose_name_plural = "Экскурсии"
+        ordering = ['name']
+
+class ExcursionPoint(models.Model):
+    """Отдельные точки экскурсии (аудитории, лаборатории)"""
+    POINT_TYPES = [
+        ('audience', 'Аудитория'),
+        ('laboratory', 'Лаборатория'),
+        ('office', 'Кабинет'),
+        ('hall', 'Зал'),
+        ('other', 'Другое'),
+    ]
+    
+    excursion = models.ForeignKey(Excursion, related_name='points', on_delete=models.CASCADE, verbose_name="Экскурсия")
+    name = models.CharField(max_length=255, verbose_name="Название точки")
+    point_type = models.CharField(max_length=20, choices=POINT_TYPES, default='audience', verbose_name="Тип точки")
+    description = models.TextField(blank=True, verbose_name="Описание")
+    panorama = models.OneToOneField('Panorama', on_delete=models.CASCADE, null=True, blank=True, verbose_name="Панорама")
+    order = models.PositiveIntegerField(default=0, verbose_name="Порядок")
+    is_active = models.BooleanField(default=True, verbose_name="Активна")
+
+    def __str__(self):
+        return f"{self.name} ({self.get_point_type_display()})"
+
+    class Meta:
+        verbose_name = "Точка экскурсии"
+        verbose_name_plural = "Точки экскурсии"
+        ordering = ['order', 'name']
+
+class ExcursionRoute(models.Model):
+    """Маршруты экскурсии (путь от A до B)"""
+    excursion = models.ForeignKey(Excursion, related_name='routes', on_delete=models.CASCADE, verbose_name="Экскурсия")
+    name = models.CharField(max_length=255, verbose_name="Название маршрута")
+    description = models.TextField(blank=True, verbose_name="Описание маршрута")
+    start_point = models.ForeignKey(ExcursionPoint, related_name='start_routes', on_delete=models.CASCADE, verbose_name="Начальная точка")
+    end_point = models.ForeignKey(ExcursionPoint, related_name='end_routes', on_delete=models.CASCADE, verbose_name="Конечная точка")
+    order = models.PositiveIntegerField(default=0, verbose_name="Порядок")
+    is_active = models.BooleanField(default=True, verbose_name="Активен")
+
+    def __str__(self):
+        return f"{self.name} ({self.start_point.name} → {self.end_point.name})"
+
+    class Meta:
+        verbose_name = "Маршрут экскурсии"
+        verbose_name_plural = "Маршруты экскурсии"
+        ordering = ['order', 'name']
+
 class Route(models.Model):
     name = models.CharField(max_length=255, verbose_name="Название маршрута")
     direction = models.ForeignKey(Direction, on_delete=models.SET_NULL, null=True, blank=True,
                                   verbose_name="Направление")
     first_scene = models.CharField(max_length=100, blank=True, verbose_name="Первая сцена")
+    # Добавляем связь с новой системой
+    excursion_route = models.OneToOneField(ExcursionRoute, on_delete=models.SET_NULL, null=True, blank=True, 
+                                         verbose_name="Маршрут экскурсии")
 
     def __str__(self):
         return self.name
