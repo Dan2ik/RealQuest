@@ -89,20 +89,21 @@ WSGI_APPLICATION = 'Quest.wsgi.application'
 #     }
 #
 # }
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'Quest',
+        'NAME': 'RAB2',
         'USER': 'postgres',
-        'PASSWORD': 'admin',
+        'PASSWORD': '1234',
         'HOST': 'localhost',
         'PORT': '5432',
         'OPTIONS': {
             'client_encoding': 'UTF8',
         }
     }
-
 }
+#тест
 
 # DATABASES = {
 #     'default': {

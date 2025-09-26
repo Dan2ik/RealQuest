@@ -48,12 +48,20 @@
             </nav>
 
             <!-- Контейнер для панорамы -->
-            <div id="panorama-viewer" class="mb-4 rounded shadow-sm border">
+            <div id="panorama-viewer" class="mb-4 rounded shadow-sm border position-relative">
                 <div id="panorama-loading" class="text-center p-5">
                     <div class="spinner-border" role="status">
                         <span class="visually-hidden">Загрузка...</span>
                     </div>
                     <p class="mt-2">Загрузка панорамы...</p>
+                </div>
+                <!-- Overlay текст поверх панорамы (правый верхний угол) -->
+                <div id="panorama-overlay" style="display:none; position:absolute; top: 12px; right: 12px; z-index: 5; pointer-events: none; max-width: 45%;">
+                    <div class="card shadow" style="background: rgba(0,0,0,0.6); color: white;">
+                        <div class="card-body p-2">
+                            <div id="panorama-overlay-text" class="small"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -163,6 +171,17 @@ document.addEventListener('DOMContentLoaded', function () {
         updateActivePanoramaLink(sceneId);
         const sceneData = pannellumConfig.scenes[sceneId];
         if (!sceneData) return;
+
+        // Показ / скрытие оверлея с текстом, если задан overlayText
+        const overlayEl = document.getElementById('panorama-overlay');
+        const overlayTextEl = document.getElementById('panorama-overlay-text');
+        if (sceneData.overlayText) {
+            overlayTextEl.innerText = sceneData.overlayText;
+            overlayEl.style.display = 'block';
+        } else {
+            overlayEl.style.display = 'none';
+            overlayTextEl.innerText = '';
+        }
 
         // Логика №1: Модальное окно для "тупика"
         if (!sceneData.hotSpots || sceneData.hotSpots.length === 0) {

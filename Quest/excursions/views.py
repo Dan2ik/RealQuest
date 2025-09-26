@@ -96,6 +96,8 @@ def excursion_view(request, route_id):
                 "type": "equirectangular",
                 "panorama": panorama.image.url,
                 "hotSpots": hotspots_for_pannellum,
+                # Текст для оверлея, если указан
+                "overlayText": panorama.overlay_text if hasattr(panorama, 'overlay_text') and panorama.overlay_text else None,
                 # ДОБАВЛЕНА ЭТА СТРОКА:
                 # Проверяем наличие слова "коридор" в названии панорамы (без учета регистра)
                 "is_corridor": 'коридор' in panorama.title.lower()

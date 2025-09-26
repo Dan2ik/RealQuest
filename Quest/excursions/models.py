@@ -36,6 +36,7 @@ class Panorama(models.Model):
     title = models.CharField(max_length=255, verbose_name="Название")
     image = models.ImageField(upload_to='panoramas/', verbose_name="Изображение")
     order = models.PositiveIntegerField(default=0, verbose_name="Порядок")
+    overlay_text = models.TextField(blank=True, null=True, verbose_name="Текст на панораме")
 
     def __str__(self):
         return self.title
