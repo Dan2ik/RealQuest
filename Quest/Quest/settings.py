@@ -92,10 +92,10 @@ WSGI_APPLICATION = 'Quest.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'bestdb',
-        'USER': 'daniyar',
+        'NAME': 'Quest',
+        'USER': 'postgres',
         'PASSWORD': 'admin',
-        'HOST': '176.111.212.151',
+        'HOST': 'localhost',
         'PORT': '5432',
         'OPTIONS': {
             'client_encoding': 'UTF8',
